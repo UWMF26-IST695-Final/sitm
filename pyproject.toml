@@ -14,6 +14,10 @@ dependencies = [
 [project.scripts]
 sitm = "sitm.cli:main"
 
+[tool.uv.sources]
+# Fork of scapy v2.8.0 with Conf type-comment imports fixed (upstream PR pending)
+scapy = { git = "https://github.com/sewsam/scapy", rev = "3040a2e27cdece2de4d2dcd4a765e9767098a600" }
+
 [build-system]
 requires = ["uv_build>=0.12.17,<0.13.0"]
 build-backend = "uv_build"
