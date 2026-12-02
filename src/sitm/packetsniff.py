@@ -1,6 +1,39 @@
-class Sniffer:
-    def __init__(self, interface: str) -> None:
-        self.interface = interface
+from scapy.interfaces import NetworkInterface
+from scapy.config import conf
+from scapy.sendrecv import AsyncSniffer
+from scapy.sessions import TCPSession
+from scapy.packet import Packet
 
-    def start():
-        pass
+
+class Sniffer:
+    def __init__(self, iface: NetworkInterface | None = None) -> None:
+        self.iface = iface if iface is not None else conf.iface
+        self._sniffer: AsyncSniffer | None = None
+
+    def start(self):
+        """start sniffer, raises if already running"""
+        if self._sniffer is not None:
+            raise RuntimeError("cannot start a Sniffer that is already running.")
+        async_sniffer = AsyncSniffer(
+            iface=self.iface,
+            # TODO: handle packet parsing
+            prn=lambda x: x.summary(),
+            store=False,
+            session=TCPSession,
+        )
+        # not needed but narrowing the type w/ a local stops pycharm's inspector
+        # from yelling at us
+        async_sniffer.start()
+        self._sniffer = async_sniffer
+
+    def stop(self) -> None:
+        """stop sniffer, do nothing if not running"""
+        if self._sniffer is None:
+            return
+        self._sniffer.stop()
+        self._sniffer = None
+
+    def join(self) -> None:
+        """join sniffer into main thread, allowing KeyboardInterrupt to stop it"""
+        if self._sniffer is not None:
+            self._sniffer.join()

