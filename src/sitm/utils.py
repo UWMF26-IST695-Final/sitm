@@ -1,6 +1,7 @@
 from scapy.layers.l2 import ARP, Ether
 from scapy.sendrecv import srp
 from scapy.interfaces import NetworkInterface
+from scapy.config import conf
 import sys
 import subprocess
 import warnings
@@ -64,3 +65,25 @@ def enable_ip_forwarding(enable: bool = True) -> None:
             RuntimeWarning,
             stacklevel=2,
         )
+
+
+def get_gateway_address(iface: NetworkInterface) -> str:
+    """Determine the default-gateway IP for the given interface.
+
+    Reads scapy's routing table for the default route (0.0.0.0) bound to `iface`.
+
+    Args:
+        iface: Interface (object or name) whose default gateway to look up.
+
+    Returns:
+        The gateway's IPv4 address as a string.
+
+    Raises:
+        RuntimeError: If no default route is found for `iface`.
+    """
+    name = iface.name
+    # returns (iface, out_ip, gateway_ip)
+    gateway = conf.route.route("0.0.0.0", dev=name)[2]
+    if gateway == "0.0.0.0":
+        raise RuntimeError(f"Could not get default gateway for {name}")
+    return gateway
