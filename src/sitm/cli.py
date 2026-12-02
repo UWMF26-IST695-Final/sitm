@@ -5,7 +5,6 @@ import sys
 from scapy.config import conf
 from scapy.interfaces import IFACES, NetworkInterface
 from scapy.interfaces import resolve_iface
-from scapy.config import conf
 
 from .arpspoof import Spoofer
 
@@ -53,6 +52,9 @@ def main() -> None:
         print("(s)nake (i)n (t)he (m)iddle")
         print("---------------------------")
         print("usage: sitm [-h] [-l] INTERFACE TARGET_IP GATEWAY_IP [OPTIONS]")
+        # TODO: "usage: sitm [-h] [-l] {probe|attack} INTERFACE [..] [OPTIONS]"
+        # "sitm attack INTERFACE TARGET_IP [OPTIONS]"
+        # **automatically determine gateway address
         print("--help: this message")
         print("--list: list available interfaces")
         # TODO: remove:
