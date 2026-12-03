@@ -40,6 +40,7 @@ class Spoofer:
         iface: NetworkInterface | None = None,
         interval: float = 2.0,
         restore_count: int = 5,
+        use_forwarding: bool = True,
     ) -> None:
         self.target_ip = target_ip
         self.gateway_ip = gateway_ip
@@ -57,6 +58,10 @@ class Spoofer:
         self.this_mac = get_if_hwaddr(self.iface)
         self.target_mac = resolve_mac(self.target_ip, self.iface)
         self.gateway_mac = resolve_mac(self.gateway_ip, self.iface)
+
+        # ipv4 forwarding
+        if use_forwarding:
+            enable_ip_forwarding()
 
     def _build_arp_frames(self, poison: bool = True) -> list[Packet]:
         # use real values if poison is false
@@ -112,3 +117,4 @@ class Spoofer:
             self._thread.join()
             self._thread = None
         self._cure()
+        enable_ip_forwarding(False)
