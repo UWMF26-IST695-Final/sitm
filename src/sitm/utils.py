@@ -1,6 +1,10 @@
 from scapy.layers.l2 import ARP, Ether
 from scapy.sendrecv import srp
 from scapy.interfaces import NetworkInterface
+from scapy.config import conf
+import sys
+import subprocess
+import warnings
 
 
 # ARP opcodes
@@ -18,3 +22,68 @@ def resolve_mac(
         for _sent, received in answered:
             return received[ARP].hwsrc
     raise RuntimeError(f"Could not resolve MAC for {ip} on {iface}")
+
+
+def enable_ip_forwarding(enable: bool = True) -> None:
+    """Toggle IPv4 forwarding so the target's traffic is relayed onward.
+
+    If IP forwarding is not enabled, network traffic will not be able to leave the local network
+    on the target machine
+
+    Args:
+        enable: True to enable forwarding , False to disable.
+
+    Raises:
+        OSError: On Linux, if `/proc/sys/net/ipv4/ip_forward` cannot be written (not root?)
+        subprocess.CalledProcessError: On macOS, if the sysctl write fails (not root?)
+    """
+    value = "1" if enable else "0"
+
+    if sys.platform.startswith("linux"):
+        with open("/proc/sys/net/ipv4/ip_forward", "w") as fh:
+            fh.write(value + "\n")
+
+    elif sys.platform == "darwin":
+        # macos; use sysctl
+        subprocess.run(
+            ["sysctl", "-w", f"net.inet.ip.forwarding={value}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    elif sys.platform in ("win32", "cygwin"):
+        warnings.warn(
+            "IP forwarding is not enabled by default on Windows",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+    else:
+        warnings.warn(
+            f"{sys.platform!r} unknown, unable to determine IP forwarding state",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+
+def get_gateway_address(iface: NetworkInterface) -> str:
+    """Determine the default-gateway IP for the given interface.
+
+    Reads scapy's routing table for the default route (0.0.0.0) bound to `iface`.
+
+    Args:
+        iface: Interface (object or name) whose default gateway to look up.
+
+    Returns:
+        The gateway's IPv4 address as a string.
+
+    Raises:
+        RuntimeError: If no default route is found for `iface`.
+    """
+    name = iface.name
+    # returns (iface, out_ip, gateway_ip)
+    gateway = conf.route.route("0.0.0.0", dev=name)[2]
+    if gateway == "0.0.0.0":
+        raise RuntimeError(f"Could not get default gateway for {name}")
+    return gateway
