@@ -6,9 +6,12 @@ from scapy.packet import Packet
 
 
 class Sniffer:
-    def __init__(self, iface: NetworkInterface | None = None) -> None:
+    def __init__(
+        self, iface: NetworkInterface | None = None, bpf_filter: str | None = None
+    ) -> None:
         self.iface = iface if iface is not None else conf.iface
         self._sniffer: AsyncSniffer | None = None
+        self.filter = bpf_filter
 
     def start(self):
         """start sniffer, raises if already running"""
@@ -18,6 +21,8 @@ class Sniffer:
             iface=self.iface,
             # TODO: handle packet parsing
             prn=lambda x: x.summary(),
+            # TODO: is there a more flexible way to do this?
+            filter=self.filter,
             store=False,
             session=TCPSession,
         )
