@@ -4,14 +4,10 @@ import threading
 import time
 
 from scapy.arch import get_if_hwaddr
-from scapy.config import conf
-from scapy.interfaces import NetworkInterface
-from scapy.layers.l2 import ARP, Ether
 from scapy.packet import Packet
+from scapy.sendrecv import sendp
 
 from .utils import *
-
-from scapy.sendrecv import sendp, srp
 
 
 # ---relevant concepts:---

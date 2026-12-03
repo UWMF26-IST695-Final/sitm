@@ -1,8 +1,7 @@
-from scapy.interfaces import NetworkInterface
 from scapy.config import conf
+from scapy.interfaces import NetworkInterface
 from scapy.sendrecv import AsyncSniffer
 from scapy.sessions import TCPSession
-from scapy.packet import Packet
 
 
 class Sniffer:

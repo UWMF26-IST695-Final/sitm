@@ -2,6 +2,7 @@
 
 import logging
 import sys
+
 from scapy.config import conf
 from scapy.interfaces import IFACES, NetworkInterface
 from scapy.interfaces import resolve_iface
