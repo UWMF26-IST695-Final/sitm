@@ -15,7 +15,17 @@ ARP_IS_AT = 2
 def resolve_mac(
     ip: str, iface: NetworkInterface, timeout: float = 3.0, retries: int = 2
 ) -> str:
-    """Resolve an IP to its MAC w/ a real ARP broadcast"""
+    """Resolve an IP to its MAC w/ a real ARP broadcast
+
+    Args:
+        ip: IPv4 address to resolve MAC address for
+        iface: interface to use for resolution
+        timeout: timeout period for resolution attempts
+        retries: number of retries before failure
+
+    Raises:
+        RuntimeError: if MAC address could not be resolved for the given IP
+    """
     request = Ether(dst="ff:ff:ff:ff:ff:ff") / ARP(pdst=ip, op=ARP_WHO_HAS)
     for _ in range(retries + 1):
         answered, _ = srp(request, iface=iface, timeout=timeout, verbose=0)

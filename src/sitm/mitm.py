@@ -8,6 +8,14 @@ from . import utils
 
 # TODO: move ip forwarding into here??
 class MITM:
+    """Run ARP spoofing and packet sniffing together as a complete MITM attack.
+
+    Attributes:
+        target: IPv4 address of target host
+        iface: network interface to run spoofer and sniffer on
+        gateway: default gateway of this client and the target host
+    """
+
     def __init__(
         self,
         target: str,
@@ -19,6 +27,14 @@ class MITM:
         self.gateway = gateway
 
     def attack(self):
+        """Initiate a MITM attack.
+
+        Starts ARP spoofing with the given instance attributes, initiates packet sniffing,
+        then joins the packet sniffer into the main thread.
+
+        Packet sniffing results are printed in realtime until KeyboardInterrupt is received,
+        at which point both the sniffer and spoofer are destructed gracefully.
+        """
         gateway = self.gateway or utils.get_gateway_address(self.iface)
         spoofer = arpspoof.Spoofer(self.target, gateway, self.iface)
         # TODO: allow filter to be controlled by caller?
