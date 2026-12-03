@@ -1,11 +1,11 @@
-from scapy.layers.l2 import ARP, Ether
-from scapy.sendrecv import srp
-from scapy.interfaces import NetworkInterface
-from scapy.config import conf
-import sys
 import subprocess
+import sys
 import warnings
 
+from scapy.config import conf
+from scapy.interfaces import NetworkInterface
+from scapy.layers.l2 import ARP, Ether
+from scapy.sendrecv import srp
 
 # ARP opcodes
 ARP_WHO_HAS = 1

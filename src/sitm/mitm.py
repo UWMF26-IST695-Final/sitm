@@ -1,8 +1,9 @@
+from scapy.config import conf
+from scapy.interfaces import NetworkInterface
+
 from . import arpspoof
 from . import packetsniff
 from . import utils
-from scapy.interfaces import NetworkInterface
-from scapy.config import conf
 
 
 # TODO: move ip forwarding into here??
