@@ -5,9 +5,21 @@ from scapy.sessions import TCPSession
 
 
 class Sniffer:
+    """Wrapper for `scapy.sendrecv.AsyncSniffer` which uses a TCPSession to prevent segmenting of TCP data.
+
+    Attributes:
+        iface: network interface to sniff packets on
+        filter: bpf formatted filter string for sniffer output
+    """
+
     def __init__(
         self, iface: NetworkInterface | None = None, bpf_filter: str | None = None
     ) -> None:
+        """Initialize Sniffer.
+
+        Args:
+            bpf_filter: string to set as filter attribute of Sniffer
+        """
         self.iface = iface if iface is not None else conf.iface
         self._sniffer: AsyncSniffer | None = None
         self.filter = bpf_filter

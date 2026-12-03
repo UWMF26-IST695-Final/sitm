@@ -11,15 +11,21 @@ from .mitm import MITM
 
 
 def print_ifaces() -> None:
+    """print available network interfaces (yeah.. you could just do `ifconfig`...)"""
     print(IFACES)
 
 
+# TODO: rewrite
 def test_mitm(target: str):
+    """barebones MITM test using defaults wherever possible (the only arg is target after all)"""
     attack_session = MITM(target)
     attack_session.attack()
 
 
+# TODO: use argparse or click to properly handle cmdline args
+# TODO: move into argument parsing
 def print_temp_help() -> None:
+    """stand-in for later interface"""
     print("(s)nake (i)n (t)he (m)iddle")
     print("---------------------------")
     print("usage: sitm [-h] [-l] {probe|attack} [..] [OPTIONS]")
@@ -41,7 +47,6 @@ def main() -> None:
     conf.verb = 0
     logging.getLogger("scapy").setLevel(logging.ERROR)
 
-    # TODO: use argparse or click to properly handle cmdline args
     # temporary solution to argument parsing
     argc = len(sys.argv)
     if argc == 1 or sys.argv[1] in ["--help", "-h"]:
