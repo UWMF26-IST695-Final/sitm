@@ -23,21 +23,19 @@ class MITM:
         # TODO: allow filter to be controlled by caller?
         sniffer = packetsniff.Sniffer(self.iface, bpf_filter=f"ip host {self.target}")
         print(
-            f"starting attack... iface={self.iface.name}, target={self.target}, gateway={self.gateway}"
+            f"starting attack... iface={self.iface.name}, target={self.target}, gateway={gateway}"
         )
 
-        print("-> poisoning ARP caches ...")
-        spoofer.start()
-
-        print("-> sniffing: press Ctrl-C to stop")
-        sniffer.start()
-
-        # TODO: extract for more flexibility?
+        # TODO: extract for more flexibility (use MITM without blocking?)?
         try:
+            print("-> poisoning ARP caches ...")
+            spoofer.start()
+            print("-> sniffing: press Ctrl-C to stop")
+            sniffer.start()
             sniffer.join()
         except KeyboardInterrupt:
-            # NOTE: sniffer automatically stops since it was joined with main thread
             print("\n-> cleaning up...")
         finally:
+            sniffer.stop()
             spoofer.stop()
             # TODO: summary?
