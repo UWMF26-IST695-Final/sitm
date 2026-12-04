@@ -2,6 +2,20 @@ from scapy.config import conf
 from scapy.interfaces import NetworkInterface
 from scapy.sendrecv import AsyncSniffer
 from scapy.sessions import TCPSession
+from scapy.packet import NoPayload, Packet
+
+
+# testing:
+def dissect(packet: Packet) -> None:
+    print(f"->ether frame: {len(packet)}")
+    layer = packet
+    while not isinstance(layer, NoPayload):
+        print(layer.name)
+        for field in layer.fields_desc:
+            data = layer.getfieldval(field.name)
+            # i2repr gives a string that actually means something
+            print(f"\t{field.name}: {field.i2repr(packet, data)}")
+        layer = layer.payload
 
 
 class Sniffer:
@@ -31,7 +45,7 @@ class Sniffer:
         async_sniffer = AsyncSniffer(
             iface=self.iface,
             # TODO: handle packet parsing
-            prn=lambda x: x.summary(),
+            prn=lambda x: dissect(x),
             # TODO: is there a more flexible way to do this?
             filter=self.filter,
             store=False,
