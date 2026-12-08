@@ -1,3 +1,6 @@
+from collections import defaultdict
+from typing import Any
+
 from scapy.config import conf
 from scapy.interfaces import NetworkInterface
 from scapy.layers.inet import IP
@@ -5,6 +8,7 @@ from scapy.sendrecv import AsyncSniffer
 from scapy.sessions import TCPSession
 from scapy.packet import NoPayload, Packet, Raw
 from scapy.layers.http import *
+from scapy.layers.dns import DNS
 
 # # maybe?
 # from scapy.layers.inet import TCP
@@ -17,23 +21,55 @@ def resolve_http_url(packet: HTTPRequest) -> str:
     return (packet[HTTPRequest].Host + packet[HTTPRequest].Path).decode("utf-8")
 
 
+def b_to_str(data: Any) -> str | None:
+    if data is None:
+        return None
+    if isinstance(data, (bytes, bytearray)):
+        data = data.decode("utf-8")
+    return str(data).strip()
+
+
+def dns_field_str(record: str | None):
+    if record:
+        return record.rstrip(".")
+    else:
+        return record
+
+
 # testing:
 def dissect(packet: Packet) -> None:
+    # NOTE: this is only temporary
+    if IP not in packet:
+        return
+
+    ip: IP = packet[IP]
     if HTTPRequest in packet:
-        req: HTTPRequest = packet[HTTPRequest]
-        url = resolve_http_url(req)
-        print(f"-> HTTP > {packet[IP].dst}: {req.Method.decode('utf-8')} {url}")
-    else:
-        print(f"-> raw ether frame!: {len(packet)} bytes")
-        layer = packet
-        while not isinstance(layer, NoPayload):
-            print(layer.name)
-            for field in layer.fields_desc:
-                data = layer.getfieldval(field.name)
-                # i2repr gives a string that actually means something
-                print(f"\t{field.name}: {field.i2repr(packet, data)}")
-            layer = layer.payload
-        print("--- end frame ---")
+        http: HTTPRequest = packet[HTTPRequest]
+        url = resolve_http_url(http)
+        print(f"-> HTTP > {ip.dst}: {http.Method.decode('utf-8')} {url}")
+    elif DNS in packet:
+        dns: DNS = packet[DNS]
+        resolutions: dict[str, list[str]] = defaultdict(list)
+        for record in dns.an:
+            # 1=A 28=AAAA
+            if record.type in (1, 28):
+                name = dns_field_str(record.rrname)
+                val = dns_field_str(record.rdata)
+                if name and val:
+                    resolutions[name].append(val)
+        for name, vals in resolutions.items():
+            print(f"-> DNS {ip.src} > {ip.dst}: {name} is {''.join(vals)}")
+    # else:
+    #     print(f"-> raw ether frame!: {len(packet)} bytes")
+    #     layer = packet
+    #     while not isinstance(layer, NoPayload):
+    #         print(layer.name)
+    #         for field in layer.fields_desc:
+    #             data = layer.getfieldval(field.name)
+    #             # i2repr gives a string that actually means something
+    #             print(f"\t{field.name}: {field.i2repr(packet, data)}")
+    #         layer = layer.payload
+    #     print("--- end frame ---")
 
 
 class Sniffer:
