@@ -23,7 +23,7 @@ def dissect(packet: Packet) -> None:
         try:
             req: HTTPRequest = packet[HTTPRequest]
             url = resolve_http_url(req)
-            print(f"-> HTTP > {packet[IP].dest}: {req.Method} {url}")
+            print(f"-> HTTP > {packet[IP].dst}: {req.Method} {url}")
         except Exception as e:
             print(f"idek: {e}")
             raise RuntimeError("bruh")
