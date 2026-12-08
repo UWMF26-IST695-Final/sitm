@@ -22,7 +22,7 @@ def dissect(packet: Packet) -> None:
     if HTTPRequest in packet:
         req: HTTPRequest = packet[HTTPRequest]
         url = resolve_http_url(req)
-        print(f"-> HTTP > {packet[IP].dst}: {req.Method} {url}")
+        print(f"-> HTTP > {packet[IP].dst}: {req.Method.decode('utf-8')} {url}")
     else:
         print(f"-> raw ether frame!: {len(packet)} bytes")
         layer = packet
