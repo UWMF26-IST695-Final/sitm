@@ -20,13 +20,9 @@ def resolve_http_url(packet: HTTPRequest) -> str:
 # testing:
 def dissect(packet: Packet) -> None:
     if HTTPRequest in packet:
-        try:
-            req: HTTPRequest = packet[HTTPRequest]
-            url = resolve_http_url(req)
-            print(f"-> HTTP > {packet[IP].dst}: {req.Method} {url}")
-        except Exception as e:
-            print(f"idek: {e}")
-            raise RuntimeError("bruh")
+        req: HTTPRequest = packet[HTTPRequest]
+        url = resolve_http_url(req)
+        print(f"-> HTTP > {packet[IP].dst}: {req.Method} {url}")
     else:
         print(f"-> raw ether frame!: {len(packet)} bytes")
         layer = packet
