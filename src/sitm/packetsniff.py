@@ -31,7 +31,7 @@ def b_to_str(data: Any) -> str | None:
 
 def dns_field_str(record: str | None):
     if record:
-        return record.rstrip(".")
+        return b_to_str(record).rstrip(".")
     else:
         return record
 
