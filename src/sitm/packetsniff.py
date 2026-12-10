@@ -112,7 +112,7 @@ class Sniffer:
 
     def stop(self) -> None:
         """stop sniffer, do nothing if not running"""
-        if self._sniffer is None:
+        if self._sniffer is None or not self._sniffer.running:
             return
         self._sniffer.stop()
         self._sniffer = None
