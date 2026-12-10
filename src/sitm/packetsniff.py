@@ -1,3 +1,5 @@
+import time
+from dataclasses import dataclass
 from collections import defaultdict
 from typing import Any
 
@@ -37,16 +39,32 @@ def dns_field_str(record: str | None):
 
 
 # testing:
-def dissect(packet: Packet) -> None:
+def dissect(packet: Packet) -> list[SnifferEvent]:
     # NOTE: this is only temporary
     if IP not in packet:
-        return
+        return [
+            SnifferEvent(
+                protocol="???",
+                time=float(packet.time),
+                src="?.?.?.?",
+                dst="?.?.?.?",
+                message="[WIP]",
+            )
+        ]
 
     ip: IP = packet[IP]
     if HTTPRequest in packet:
         http: HTTPRequest = packet[HTTPRequest]
         url = resolve_http_url(http)
-        print(f"-> HTTP > {ip.dst}: {http.Method.decode('utf-8')} {url}")
+        return [
+            SnifferEvent(
+                protocol="HTTP",
+                time=float(packet.time),
+                src=ip.src,
+                dst=ip.dst,
+                message=f"{http.Method.decode('utf-8')} {url}",
+            )
+        ]
     elif DNS in packet:
         dns: DNS = packet[DNS]
         resolutions: dict[str, list[str]] = defaultdict(list)
@@ -57,8 +75,18 @@ def dissect(packet: Packet) -> None:
                 val = dns_field_str(record.rdata)
                 if name and val:
                     resolutions[name].append(val)
-        for name, vals in resolutions.items():
-            print(f"-> DNS {ip.src} > {ip.dst}: {name} is {', '.join(vals)}")
+        return [
+            SnifferEvent(
+                "DNS",
+                float(packet.time),
+                src=ip.src,
+                dst=ip.dst,
+                message=f"{name} is {', '.join(vals)}",
+            )
+            for name, vals in resolutions.items()
+        ]
+    else:
+        return []
     # else:
     #     print(f"-> raw ether frame!: {len(packet)} bytes")
     #     layer = packet
@@ -70,6 +98,22 @@ def dissect(packet: Packet) -> None:
     #             print(f"\t{field.name}: {field.i2repr(packet, data)}")
     #         layer = layer.payload
     #     print("--- end frame ---")
+
+
+@dataclass
+class SnifferEvent:
+    protocol: str
+    time: float
+    src: str
+    dst: str
+    message: str
+
+    def __str__(self):
+        # time isn't always with the same precision or type coming from scapy
+        # so we normalize it like this and use float to avoid narrowing
+        timestamp = time.strftime("%H:%M:%S", time.localtime(self.time))
+        # e.g. "[02:37:22] [sniffer:DNS] 10.0.9.1 > 10.0.9.10 : fonts.gstatic.com is 64.233.177.94"
+        return f"[{timestamp}] [sniffer:{self.protocol}] {self.src} > {self.dst} : {self.message if self.message else ''}"
 
 
 class Sniffer:
@@ -92,6 +136,11 @@ class Sniffer:
         self._sniffer: AsyncSniffer | None = None
         self.filter = bpf_filter
 
+    def _test_prn(self, pkt: Packet):
+        results = dissect(pkt)
+        for event in results:
+            print(event)
+
     def start(self):
         """start sniffer, raises if already running"""
         if self._sniffer is not None:
@@ -99,7 +148,7 @@ class Sniffer:
         async_sniffer = AsyncSniffer(
             iface=self.iface,
             # TODO: handle packet parsing
-            prn=lambda x: dissect(x),
+            prn=self._test_prn,
             # TODO: is there a more flexible way to do this?
             filter=self.filter,
             store=False,
