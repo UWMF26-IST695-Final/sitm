@@ -58,7 +58,7 @@ def dissect(packet: Packet) -> None:
                 if name and val:
                     resolutions[name].append(val)
         for name, vals in resolutions.items():
-            print(f"-> DNS {ip.src} > {ip.dst}: {name} is {''.join(vals)}")
+            print(f"-> DNS {ip.src} > {ip.dst}: {name} is {', '.join(vals)}")
     # else:
     #     print(f"-> raw ether frame!: {len(packet)} bytes")
     #     layer = packet
