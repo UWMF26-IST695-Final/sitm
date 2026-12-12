@@ -5,12 +5,13 @@ from typing import Any, Callable
 
 from scapy.config import conf
 from scapy.interfaces import NetworkInterface
-from scapy.layers.inet import IP
+from scapy.layers.inet import IP, UDP, TCP
 from scapy.sendrecv import AsyncSniffer
 from scapy.sessions import TCPSession
 from scapy.packet import NoPayload, Packet, Raw
 from scapy.layers.http import *
 from scapy.layers.dns import DNS
+from .utils import *
 
 # # maybe?
 # from scapy.layers.inet import TCP
@@ -59,6 +60,15 @@ class SnifferEvent:
 
 # def foo_dissector(layer: Packet, dissector: Dissector) -> list[SnifferEvent]
 DissectorFunc = Callable[[Packet, "Dissector"], list[SnifferEvent]]
+EventResult = SnifferEvent | list[SnifferEvent] | None
+
+
+def _ip_layer(layer: Packet) -> Packet | None:
+    """Outermost IPv4 layer of packet"""
+    pkt = layer.firstlayer()
+    return pkt.getlayer(IP)
+
+
 
 
 class Dissector:
@@ -124,7 +134,7 @@ class Dissector:
 
 @Dissector.layer(Packet)
 def dissect_generic(layer: Packet, dissector: Dissector) -> list[SnifferEvent]:
-    return [dissector.event(layer, "???")]
+    return [dissector.event(layer, "???", layer.summary())]
 
 
 @Dissector.layer(HTTPRequest)
