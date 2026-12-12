@@ -38,7 +38,10 @@ class MITM:
         gateway = self.gateway or utils.get_gateway_address(self.iface)
         spoofer = arpspoof.Spoofer(self.target, gateway, self.iface)
         # TODO: allow filter to be controlled by caller?
-        sniffer = packetsniff.Sniffer(self.iface, bpf_filter=f"ip host {self.target}")
+        sniffer = packetsniff.Sniffer(
+            self.iface,
+            bpf_filter=f"ip host {self.target} and ether dst {self.iface.mac}",
+        )
         print(
             f"starting attack... iface={self.iface.name}, target={self.target}, gateway={gateway}"
         )
