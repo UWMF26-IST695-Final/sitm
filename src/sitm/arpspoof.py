@@ -142,5 +142,5 @@ class Spoofer:
         if self._thread:
             self._thread.join()
             self._thread = None
-        self._cure()
+            self._cure()
         enable_ip_forwarding(False)
