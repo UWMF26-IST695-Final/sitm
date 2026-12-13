@@ -77,11 +77,14 @@ class Dissector:
 
     # NOTE: ignores if we actually want to use the last registered item... and pushses duplicate layers back
     @classmethod  # "static"
-    def layer(cls, layer_t: type) -> Callable[[DissectorFunc], DissectorFunc]:
+    def layer(
+        cls, layer_t: type, *, enabled: bool = True
+    ) -> Callable[[DissectorFunc], DissectorFunc]:
         """decorator to add a layer; adds decorated function to dissector with layer type as the key"""
 
         def wrapper(fn: DissectorFunc) -> DissectorFunc:
-            cls._layers[layer_t] = fn
+            if enabled:
+                cls._layers[layer_t] = fn
             return fn
 
         return wrapper
@@ -132,7 +135,12 @@ class Dissector:
         return "\n".join([str(e) for e in events])
 
 
-@Dissector.layer(Packet)
+# take the form of:
+# @Dissector.layer(<layer>)
+# def dissect_<layer>(layer: Packet, dissector: Dissector) -> list[SnifferEvent]
+
+
+@Dissector.layer(Packet, enabled=False)
 def dissect_generic(layer: Packet, dissector: Dissector) -> list[SnifferEvent]:
     return [dissector.event(layer, "???", layer.summary())]
 
