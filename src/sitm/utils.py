@@ -1,15 +1,37 @@
 import subprocess
 import sys
+from typing import cast
 import warnings
 
 from scapy.config import conf
 from scapy.interfaces import NetworkInterface
 from scapy.layers.l2 import ARP, Ether
+from scapy.layers.dns import DNSRR, dns_resolve
 from scapy.sendrecv import srp
 
 # ARP opcodes
 ARP_WHO_HAS = 1
 ARP_IS_AT = 2
+
+
+# this was surprisingly confusing... see RFC 1035 sec. 3.5:
+# https://www.rfc-editor.org/info/rfc1035/#section-3.5
+def resolve_hostname(ip: str, timeout: float = 3.0) -> str | None:
+    """Resolve an IP on the local network to it's hostname
+
+    Args:
+        ip: IP address to resolve to a hostname on the LAN
+        timeout: optional timeout for DNS query. defaults to 3 seconds.
+
+    Returns:
+        Resolved hostname for IP else None if not found (or timed out)
+    """
+    lookup = ".".join(reversed(ip.split("."))) + ".in-addr.arpa"
+    try:
+        ans = cast(list[DNSRR], dns_resolve(lookup, qtype="PTR"))
+    except TimeoutError:
+        return None
+    return ans[0].rdata.decode().rstrip(".") if ans else None
 
 
 def resolve_mac(
