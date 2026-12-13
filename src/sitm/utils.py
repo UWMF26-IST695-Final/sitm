@@ -29,8 +29,10 @@ def resolve_mac(
     request = Ether(dst="ff:ff:ff:ff:ff:ff") / ARP(pdst=ip, op=ARP_WHO_HAS)
     for _ in range(retries + 1):
         answered, _ = srp(request, iface=iface, timeout=timeout, verbose=0)
-        for _sent, received in answered:
+        if answered:
+            _, received = answered[0]
             return received[ARP].hwsrc
+
     raise RuntimeError(f"Could not resolve MAC for {ip} on {iface}")
 
 
