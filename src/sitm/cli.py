@@ -21,9 +21,7 @@ def parse_ipv4(value: str) -> str:
     try:
         return str(IPv4Address(value))
     except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            f"invalid IPv4 address: {value}"
-        ) from exc
+        raise argparse.ArgumentTypeError(f"invalid IPv4 address: {value}") from exc
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -34,7 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(
         prog="sitm",
-        description="Snake in the Middle (SITM): authorized network lab utility.",
+        description="Snake in the Middle (SITM): basic python MITM utility.",
     )
     parser.add_argument(
         "-l",
@@ -46,11 +44,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     commands = parser.add_subparsers(dest="command", title="commands")
-    commands.add_parser(
-        "probe", help="discover network hosts (not yet implemented)"
-    )
+    probe = commands.add_parser("probe", help="discover network hosts")
+    probe.add_argument("interface", metavar="INTERFACE", help="network interface")
     attack = commands.add_parser(
-        "attack", help="start a MITM session in an authorized lab"
+        "attack", help="start a MITM attack against the given target"
     )
     attack.add_argument("interface", metavar="INTERFACE", help="network interface")
     attack.add_argument(
@@ -88,6 +85,25 @@ def run_attack(interface: str, target_ip: str) -> None:
     session.attack()
 
 
+def run_probe(interface: str) -> None:
+    """Run a single, non-continuous netowrk probe (look for hosts) with the provided interface.
+
+    Args:
+        interface: Name of the network interface
+    """
+    from scapy.config import conf
+    from scapy.interfaces import resolve_iface
+
+    from .probe import Prober
+
+    # code reuse...
+    conf.verb = 0
+    logging.getLogger("scapy").setLevel(logging.ERROR)
+    iface = resolve_iface(interface)
+    p = Prober(iface)
+    p.show()
+
+
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and dispatch the selected command.
 
@@ -107,8 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.list_interfaces:
             print_ifaces()
         elif args.command == "probe":
-            print("Host discovery is not implemented yet.", file=sys.stderr)
-            return 1
+            run_probe(args.interface)
         elif args.command == "attack":
             run_attack(args.interface, args.target_ip)
         else:
