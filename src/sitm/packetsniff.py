@@ -155,7 +155,7 @@ class Dissector:
             protocol=protocol,
             time=timestamp,
             src=fields["src_ip"] or "?",
-            dst=fields["dst_ip"] or "?",
+            dst=dst if dst is not None else fields["dst_ip"] or "?",
             message=message,
         )
 
