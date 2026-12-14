@@ -1,5 +1,5 @@
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from collections import defaultdict
 from typing import Any, Callable
 
@@ -10,7 +10,7 @@ from scapy.sendrecv import AsyncSniffer
 from scapy.sessions import TCPSession
 from scapy.packet import NoPayload, Packet, Raw
 from scapy.layers.http import *
-from scapy.layers.dns import DNS
+from scapy.layers.dns import DNS, dnstypes
 from .utils import *
 
 # # maybe?
@@ -24,7 +24,7 @@ def resolve_http_url(packet: HTTPRequest) -> str:
     return (packet[HTTPRequest].Host + packet[HTTPRequest].Path).decode("utf-8")
 
 
-def _b_to_str(data: Any) -> str | None:
+def _field_str(data: Any) -> str | None:
     """converts scapy packet field to readable text and strips whitespace
 
     Args:
@@ -50,7 +50,7 @@ def _norm_dns_name(name: Any):
         Readable string containing name from argument.
     """
     if name:
-        return _b_to_str(name).rstrip(".")
+        return _field_str(name).rstrip(".")
     else:
         return name
 
@@ -65,13 +65,25 @@ class SnifferEvent:
     src: str
     dst: str
     message: str
+    # internal fields
+    fields: dict[str, Any] = field(default_factory=dict)
 
     def __str__(self):
+        """event output for printing.
+
+        e.g. '[02:37:22] [sniffer:DNS] 10.0.9.1 > 10.0.9.10 : fonts.gstatic.com is 64.233.177.94'
+        """
         # time isn't always with the same precision or type coming from scapy
         # so we normalize it like this and use float to avoid narrowing
         timestamp = time.strftime("%H:%M:%S", time.localtime(self.time))
-        # e.g. "[02:37:22] [sniffer:DNS] 10.0.9.1 > 10.0.9.10 : fonts.gstatic.com is 64.233.177.94"
-        return f"[{timestamp}] [{self.protocol}] {self.src} > {self.dst} : {self.message if self.message else ''}"
+
+        ret = f"[{timestamp}] [{self.protocol}] {self.src} "
+        # don't show dst when not present
+        if self.dst:
+            ret += f"> {self.dst} "
+        if self.message:
+            ret += self.message
+        return ret
 
 
 # def foo_dissector(layer: Packet, dissector: Dissector) -> list[SnifferEvent]
@@ -85,6 +97,26 @@ def _ip_layer(layer: Packet) -> Packet | None:
     return pkt.getlayer(IP)
 
 
+def _transport_layer(layer: Packet) -> Packet | None:
+    """TCP or UDP payload within the IP layer of a packet."""
+    ip = _ip_layer(layer)
+    transport = ip.payload if ip is not None else None
+    return transport if isinstance(transport, (TCP, UDP)) else None
+
+
+def _ends(layer: Packet) -> dict[str, Any]:
+    """(ends of the packet) src/dst fields for packets from network layer to transport"""
+    eth = layer.firstlayer().getlayer(Ether)
+    ip = _ip_layer(layer)
+    transport = _transport_layer(layer)
+    return {
+        "src_ip": ip.src if ip is not None else None,
+        "dst_ip": ip.dst if ip is not None else None,
+        "src_mac": eth.src if eth is not None else None,
+        "dst_mac": eth.dst if eth is not None else None,
+        "sport": transport.sport if transport is not None else None,
+        "dport": transport.dport if transport is not None else None,
+    }
 
 
 class Dissector:
@@ -109,17 +141,21 @@ class Dissector:
         # TODO: fix typing
         self._dissectors: dict[Any, Callable] = {}
 
-    def event(self, layer: Packet, protocol: str, message: str = "") -> SnifferEvent:
-        # NOTE: only safe when layer has src/dst...
-        ip = _ip_layer(layer)
-        src: str | None = ip.src if ip is not None else None
-        dst: str | None = ip.dst if ip is not None else None
+    def event(
+        self,
+        layer: Packet,
+        protocol: str,
+        message: str = "",
+        dst: str | None = None,
+        **kwargs: Any,
+    ) -> SnifferEvent:
+        fields = {**kwargs, **_ends(layer)}
         timestamp = float(layer.time)
         return SnifferEvent(
             protocol=protocol,
             time=timestamp,
-            src=_hostname(src),
-            dst=_hostname(dst),
+            src=fields["src_ip"] or "?",
+            dst=fields["dst_ip"] or "?",
             message=message,
         )
 
@@ -136,13 +172,7 @@ class Dissector:
                     res = fn(layer, self)
                     if res is not None:
                         return res
-
-        # TODO: remove; debugging
-        fn = self._layers.get(Packet)
-        if fn is None:
-            return None
-        res = fn(packet, self)
-        return res
+        return None
 
     def __call__(self, packet: Packet) -> str | None:
         """fun python magic! makes dissector instance callable for use with sniffer's print callback"""
@@ -176,25 +206,48 @@ def dissect_http(layer: Packet, dissector: Dissector) -> list[SnifferEvent]:
     ]
 
 
+def _dns_answer(
+    layer: Packet,
+    ds: Dissector,
+    protocol: str,
+    resolved: dict[str, list[str]],
+    **kwargs: Any,
+) -> list[SnifferEvent]:
+    return [
+        ds.event(layer, protocol, f": {name} is {', '.join(vals)}", **kwargs)
+        for name, vals in resolved.items()
+    ]
+
+
+def dissect_mdns(
+    layer: Packet, dissector: Dissector, resolved: dict[str, list[str]]
+) -> list[SnifferEvent]:
+    events = []
+    qd = layer.qd or []  # so we don't loop over nothing and crash :(
+    for query in qd:
+        qname = _norm_dns_name(query.qname)
+        qtype = dnstypes.get(query.qtype, query.qtype)
+        events.append(dissector.event(layer, "MDNS", f": {qtype} query for {qname}"))
+    return events + _dns_answer(layer, dissector, "MDNS", resolved, dst="")
+
+
 @Dissector.layer(DNS)
 def dissect_dns(layer: Packet, dissector: Dissector) -> list[SnifferEvent]:
     dns: DNS = layer[DNS]
-    resolutions: dict[str, list[str]] = defaultdict(list)
+    resolved: dict[str, list[str]] = defaultdict(list)
+    ends = _ends(layer)
     for record in dns.an:
         # 1=A 28=AAAA
         if record.type in (1, 28):
             name = _norm_dns_name(record.rrname)
             val = _norm_dns_name(record.rdata)
             if name and val:
-                resolutions[name].append(val)
-    return [
-        dissector.event(
-            layer,
-            "DNS",
-            message=f"{name} is {', '.join(vals)}",
-        )
-        for name, vals in resolutions.items()
-    ]
+                resolved[name].append(val)
+
+    if ends["sport"] == ends["dport"] == 5353:
+        return dissect_mdns(layer, dissector, resolved)
+
+    return _dns_answer(layer, dissector, "DNS", resolved)
 
 
 class Sniffer:
