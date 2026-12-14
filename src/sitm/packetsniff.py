@@ -150,7 +150,7 @@ class Dissector:
         **kwargs: Any,
     ) -> SnifferEvent:
         fields = {**kwargs, **_ends(layer)}
-        timestamp = float(layer.time)
+        timestamp = float(layer.firstlayer().time)
         return SnifferEvent(
             protocol=protocol,
             time=timestamp,
