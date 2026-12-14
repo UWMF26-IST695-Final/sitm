@@ -95,36 +95,38 @@ class Dissector:
 
     def event(self, layer: Packet, protocol: str, message: str = "") -> SnifferEvent:
         # NOTE: only safe when layer has src/dst...
-        src = layer[IP].src if IP in layer else layer.src
-        dst = layer[IP].dst if IP in layer else layer.dst
+        ip = _ip_layer(layer)
+        src: str | None = ip.src if ip is not None else None
+        dst: str | None = ip.dst if ip is not None else None
         timestamp = float(layer.time)
         return SnifferEvent(
-            protocol=protocol, time=timestamp, src=src, dst=dst, message=message
+            protocol=protocol,
+            time=timestamp,
+            src=_hostname(src),
+            dst=_hostname(dst),
+            message=message,
         )
 
-    def dissect(self, packet: Packet) -> list[SnifferEvent]:
-        # NOTE: this is only temporary
-        if IP not in packet:
-            return self._layers[Packet](packet, self)
+    def dissect(self, packet: Packet) -> list[SnifferEvent] | None:
+        payloads = list(packet.iterpayloads())
+        # walk through the packet bottom up until we find a suitible dissector
+        for layer in reversed(payloads):
+            # __mro__ gives a tuple of superclasses
+            for t in type(layer).__mro__:
+                if t is Packet:
+                    break
+                fn = self._layers.get(t)
+                if fn is not None:
+                    res = fn(layer, self)
+                    if res is not None:
+                        return res
 
-        # TODO: map packet types without using conditional
-        if HTTPRequest in packet:
-            return self._layers[HTTPRequest](packet, self)
-        elif DNS in packet:
-            return self._layers[DNS](packet, self)
-        else:
-            return []
-        # else:
-        #     print(f"-> raw ether frame!: {len(packet)} bytes")
-        #     layer = packet
-        #     while not isinstance(layer, NoPayload):
-        #         print(layer.name)
-        #         for field in layer.fields_desc:
-        #             data = layer.getfieldval(field.name)
-        #             # i2repr gives a string that actually means something
-        #             print(f"\t{field.name}: {field.i2repr(packet, data)}")
-        #         layer = layer.payload
-        #     print("--- end frame ---")
+        # TODO: remove; debugging
+        fn = self._layers.get(Packet)
+        if fn is None:
+            return None
+        res = fn(packet, self)
+        return res
 
     def __call__(self, packet: Packet) -> str | None:
         """fun python magic! makes dissector instance callable for use with sniffer's print callback"""
@@ -133,6 +135,11 @@ class Dissector:
             return None
 
         return "\n".join([str(e) for e in events])
+
+
+def _hostname(ip: str | None) -> str:
+    """wip: ip just for now"""
+    return ip or "?"
 
 
 # take the form of:
