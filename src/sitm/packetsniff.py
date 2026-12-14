@@ -1,27 +1,22 @@
+import binascii
 import time
 from dataclasses import dataclass, field
 from collections import defaultdict
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from scapy.config import conf
 from scapy.interfaces import NetworkInterface
 from scapy.layers.inet import IP, UDP, TCP
 from scapy.sendrecv import AsyncSniffer
 from scapy.sessions import TCPSession
-from scapy.packet import NoPayload, Packet, Raw
+from scapy.packet import Packet
 from scapy.layers.http import *
 from scapy.layers.dns import DNS, dnstypes
 from .utils import *
 
 # # maybe?
 # from scapy.layers.inet import TCP
-
-
-def resolve_http_url(packet: HTTPRequest) -> str:
-    # index "sublayer" using `[]`
-    # Host attribute gives hostname at root of url (e.g. "uwm.edu")
-    # ...and Path gives the resource path with leading "/" ("/paws")
-    return (packet[HTTPRequest].Host + packet[HTTPRequest].Path).decode("utf-8")
 
 
 def _field_str(data: Any) -> str | None:
@@ -53,9 +48,6 @@ def _norm_dns_name(name: Any):
         return _field_str(name).rstrip(".")
     else:
         return name
-
-
-# testing:
 
 
 @dataclass
@@ -193,17 +185,74 @@ def dissect_generic(layer: Packet, dissector: Dissector) -> list[SnifferEvent]:
     return [dissector.event(layer, "???", layer.summary())]
 
 
+def _http_credentials(layer: HTTPRequest) -> list[tuple[str, str, str]] | None:
+    """parses auth header and returns (auth type, user, passw)"""
+    found: list[tuple[str, str, str]] = []
+    auth_header = layer.Authorization
+    # basic header "Basic dBacEfDjpmE" (scheme, ws, data)
+    if auth_header:
+        # scheme = b"Basic"  separator = b" "  data = b"dBacEfDjpmE"
+        scheme, _, data = bytes(auth_header).partition(b" ")
+        # NOTE: does not handle garbage data or alternate auth types...
+        if scheme.lower() == b"basic" and data:
+            try:
+                decoded = base64.b64decode(data, validate=True).decode(
+                    "utf-8", "replace"
+                )
+            except binascii.Error:
+                decoded = ""
+            # RFC 7617 (user:pass)
+            if ":" in decoded:
+                user, _, passw = decoded.partition(":")
+                found.append(("basic", user, passw))
+    return found or None
+
+
 @Dissector.layer(HTTPRequest)
 def dissect_http(layer: Packet, dissector: Dissector) -> list[SnifferEvent]:
     http: HTTPRequest = layer[HTTPRequest]
-    url = resolve_http_url(http)
-    return [
+    method = _field_str(http.Method)
+    path = _field_str(http.Path)
+    if not method or not path:
+        return []
+
+    host = _field_str(http.Host) or _ends(layer)["dst_ip"] or "?"
+    url = host + path
+
+    creds = _http_credentials(http)
+    has_basic_auth = creds is not None and any(t == "basic" for t, _, _ in creds)
+
+    message = f"{method} {url}"
+    if has_basic_auth:
+        message += " (Basic credentials sent in cleartext)"
+
+    events = [
         dissector.event(
             layer,
             "HTTP",
-            f"{http.Method.decode('utf-8')} {url}",
+            message,
+            dst="",
+            method=method,
+            host=host,
+            url=url,
+            user_agent=_field_str(layer.User_Agent),
         )
     ]
+
+    if creds:
+        out = " ".join(f"basic {field}:{value}" for _, field, value in creds)
+        events.append(
+            dissector.event(
+                layer,
+                "CREDENTIALS!",
+                f"HTTP {host} {out}",
+                host=host,
+                creds=creds,
+                dst="",
+            )
+        )
+
+    return events
 
 
 def _dns_answer(
