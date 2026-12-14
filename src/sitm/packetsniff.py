@@ -24,19 +24,35 @@ def resolve_http_url(packet: HTTPRequest) -> str:
     return (packet[HTTPRequest].Host + packet[HTTPRequest].Path).decode("utf-8")
 
 
-def b_to_str(data: Any) -> str | None:
+def _b_to_str(data: Any) -> str | None:
+    """converts scapy packet field to readable text and strips whitespace
+
+    Args:
+        data: scapy field to convert.
+
+    Returns:
+        Readable string containing field from argument.
+    """
     if data is None:
         return None
     if isinstance(data, (bytes, bytearray)):
-        data = data.decode("utf-8")
-    return str(data).strip()
+        data = data.decode("utf-8", "replace")
+    return str(data).strip() or None
 
 
-def dns_field_str(record: str | None):
-    if record:
-        return b_to_str(record).rstrip(".")
+def _norm_dns_name(name: Any):
+    """converts DNS name field to readable text and strips trailing '.' chars from the name
+
+    Args:
+        name: DNS name field to convert.
+
+    Returns:
+        Readable string containing name from argument.
+    """
+    if name:
+        return _b_to_str(name).rstrip(".")
     else:
-        return record
+        return name
 
 
 # testing:
@@ -137,11 +153,6 @@ class Dissector:
         return "\n".join([str(e) for e in events])
 
 
-def _hostname(ip: str | None) -> str:
-    """wip: ip just for now"""
-    return ip or "?"
-
-
 # take the form of:
 # @Dissector.layer(<layer>)
 # def dissect_<layer>(layer: Packet, dissector: Dissector) -> list[SnifferEvent]
@@ -172,8 +183,8 @@ def dissect_dns(layer: Packet, dissector: Dissector) -> list[SnifferEvent]:
     for record in dns.an:
         # 1=A 28=AAAA
         if record.type in (1, 28):
-            name = dns_field_str(record.rrname)
-            val = dns_field_str(record.rdata)
+            name = _norm_dns_name(record.rrname)
+            val = _norm_dns_name(record.rdata)
             if name and val:
                 resolutions[name].append(val)
     return [
