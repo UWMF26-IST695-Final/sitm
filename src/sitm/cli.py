@@ -1,80 +1,124 @@
-"""Main entrypoint for sitm CLI. Handles arguemnt parsing and initializing the utility"""
+"""Command-line entry point for Snake in the Middle (SITM)."""
 
+import argparse
 import logging
 import sys
+from ipaddress import IPv4Address
 
-from scapy.config import conf
-from scapy.interfaces import IFACES, NetworkInterface
-from scapy.interfaces import resolve_iface
 
-from .mitm import MITM
+def parse_ipv4(value: str) -> str:
+    """Validate an IPv4 address supplied on the command line.
+
+    Args:
+        value: Address supplied by the user.
+
+    Returns:
+        The validated IPv4 address as a string.
+
+    Raises:
+        argparse.ArgumentTypeError: If the address is not valid IPv4.
+    """
+    try:
+        return str(IPv4Address(value))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"invalid IPv4 address: {value}"
+        ) from exc
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Define the supported command-line options and subcommands.
+
+    Returns:
+        The configured argument parser.
+    """
+    parser = argparse.ArgumentParser(
+        prog="sitm",
+        description="Snake in the Middle (SITM): authorized network lab utility.",
+    )
+    parser.add_argument(
+        "-l",
+        "--list-interfaces",
+        "--list",
+        action="store_true",
+        dest="list_interfaces",
+        help="list available network interfaces",
+    )
+
+    commands = parser.add_subparsers(dest="command", title="commands")
+    commands.add_parser(
+        "probe", help="discover network hosts (not yet implemented)"
+    )
+    attack = commands.add_parser(
+        "attack", help="start a MITM session in an authorized lab"
+    )
+    attack.add_argument("interface", metavar="INTERFACE", help="network interface")
+    attack.add_argument(
+        "target_ip", metavar="TARGET_IP", type=parse_ipv4, help="target IPv4 address"
+    )
+    return parser
 
 
 def print_ifaces() -> None:
-    """print available network interfaces (yeah.. you could just do `ifconfig`...)"""
+    """Display the network interfaces recognized by Scapy."""
+    from scapy.interfaces import IFACES
+
     print(IFACES)
 
 
-# TODO: rewrite
-def test_mitm(target: str):
-    """barebones MITM test using defaults wherever possible (the only arg is target after all)"""
-    attack_session = MITM(target)
-    attack_session.attack()
+def run_attack(interface: str, target_ip: str) -> None:
+    """Pass the requested lab session to the existing MITM backend.
 
+    Args:
+        interface: Name of the network interface.
+        target_ip: Validated target IPv4 address.
 
-# TODO: use argparse or click to properly handle cmdline args
-# TODO: move into argument parsing
-def print_temp_help() -> None:
-    """stand-in for later interface"""
-    print("(s)nake (i)n (t)he (m)iddle")
-    print("---------------------------")
-    print("usage: sitm [-h] [-l] {probe|attack} [..] [OPTIONS]")
-    print("sitm probe INTERFACE: lists hosts on network")
-    print(
-        "sitm attack INTERFACE TARGET_IP: start MITM attack and print live packet capture until interrupted"
-    )
-    print()
-    print("optionals:")
-    print("\t--help, -h: this message")
-    print("\t--list, -l: list available interfaces")
+    Raises:
+        ValueError: If the interface cannot be resolved.
+    """
+    from scapy.config import conf
+    from scapy.interfaces import resolve_iface
 
+    from .mitm import MITM
 
-def main() -> None:
-    # **automatically determine gateway address ?
-    # NOTE: the above now occurs within MITM
-
-    # Silence scapy's progress output and non-error log messages
     conf.verb = 0
     logging.getLogger("scapy").setLevel(logging.ERROR)
+    iface = resolve_iface(interface)
+    session = MITM(target_ip, iface=iface)
+    session.attack()
 
-    # temporary solution to argument parsing
-    argc = len(sys.argv)
-    if argc == 1 or sys.argv[1] in ["--help", "-h"]:
-        print_temp_help()
-    elif sys.argv[1] in ["--list-interfaces", "-l"]:
-        print_ifaces()
-    elif sys.argv[1] == "probe":
-        # TODO: list hosts
-        print("todo: probe function")
-        sys.exit(0)
-    elif sys.argv[1] == "attack":
-        try:
-            iface_name = sys.argv[2]
-            iface: NetworkInterface
-            iface = resolve_iface(iface_name)
-            conf.iface = iface  # sets globally
-            target_ip = sys.argv[3]
-            test_mitm(target_ip)
-        except ValueError as e:
-            # cannot resolve iface
-            print(e)
-            sys.exit(1)
-        except IndexError:
-            print("missing arguments, expected three")
-            sys.exit(1)
-    else:
-        print_temp_help()
+
+def main(argv: list[str] | None = None) -> int:
+    """Parse arguments and dispatch the selected command.
+
+    Args:
+        argv: Arguments to parse; defaults to the command line.
+
+    Returns:
+        Zero for success, or a nonzero status for an unsuccessful operation.
+    """
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.list_interfaces and args.command is not None:
+        parser.error("--list-interfaces cannot be combined with a subcommand")
+
+    try:
+        if args.list_interfaces:
+            print_ifaces()
+        elif args.command == "probe":
+            print("Host discovery is not implemented yet.", file=sys.stderr)
+            return 1
+        elif args.command == "attack":
+            run_attack(args.interface, args.target_ip)
+        else:
+            parser.print_help()
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(f"sitm: error: {exc}", file=sys.stderr)
+        return 1
+
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
