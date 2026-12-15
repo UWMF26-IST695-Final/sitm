@@ -48,7 +48,7 @@ Available commands include:
 - `--help`: Displays available commands and usage information.
 - `--list-interfaces`: Lists available network interfaces.
 - `attack`: Initiates a MITM testing session using a selected network interface and target IP address.
-- `probe`: Reserved for network discovery functionality and is not currently implemented.
+- `probe`: Discover host on the local network.
 
 ### 2. Functionality
 
