@@ -1,4 +1,5 @@
-#(S)nake (I)n (T)he (M)iddle
+# (S)nake (I)n (T)he (M)iddle
+
 Simple CLI tool for performing MITM attacks via ARP spoofing, using Python's Scapy library.
 
 ---
@@ -72,4 +73,3 @@ The application consists of several components:
 The application also includes cleanup functionality designed to restore ARP information when testing concludes.
 
 Automated unit tests are included to verify command-line functionality and error handling.
-
